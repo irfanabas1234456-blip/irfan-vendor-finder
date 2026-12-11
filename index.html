@@ -79,6 +79,15 @@
   button.btn.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold); box-shadow:none; }
   .note { color:var(--muted); font-size:.85rem; margin-left:auto; }
 
+  .sheets { margin-bottom:22px; }
+  .sheets h3 { margin:0 0 4px; font-family:'Playfair Display',Georgia,serif; font-size:1.1rem; }
+  .srow { display:grid; grid-template-columns:1fr 2fr auto; gap:8px; margin-top:8px; }
+  .srow input { padding:11px 13px; border-radius:10px; border:1px solid var(--line); background:var(--input); color:var(--text); font-size:.92rem; font-family:inherit; outline:none; min-width:0; }
+  .srow input:focus { border-color:var(--gold); box-shadow:0 0 0 3px rgba(212,168,67,.18); }
+  .srow button { border:1px solid var(--line); background:transparent; color:var(--muted); border-radius:10px; padding:0 13px; cursor:pointer; font-size:1rem; }
+  .srow button:hover { color:var(--bad); border-color:var(--bad); }
+  .hint { color:var(--muted); font-size:.8rem; margin:8px 0 0; }
+  @media (max-width:560px) { .srow { grid-template-columns:1fr auto; } .srow input.lnk { grid-column:1 / -1; grid-row:2; } }
   #out { margin-top:26px; }
   .site { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 20px; margin-bottom:16px; box-shadow:var(--shadow); }
   .site h2 { margin:0 0 12px; font-family:'Playfair Display',Georgia,serif; font-size:1.25rem; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -117,6 +126,16 @@
     </button>
   </header>
 
+  <section class="panel sheets">
+    <h3>Meri Vendor Sheets</h3>
+    <p class="sub" style="margin-bottom:4px">Apni Google Sheets ke links yahan daalein. Yeh sirf aap ke browser mein save hongi, har user apni sheets use karta hai.</p>
+    <div id="srows"></div>
+    <div class="bar">
+      <button class="btn ghost" id="addSheet" type="button">+ Sheet add karein</button>
+    </div>
+    <p class="hint">Har sheet mein Share &rarr; "Anyone with the link" &rarr; Viewer lagana zaroori hai. Pehli row mein column names hon (Site, Price, DR, Country...).</p>
+  </section>
+
   <section class="panel">
     <p class="sub">Domain likhein (ek ya bohot saare, har line mein ek) — sab vendor sheets mein check hoga.</p>
     <textarea id="q" placeholder="example.com&#10;another-site.net"></textarea>
@@ -154,6 +173,40 @@ $("theme").onclick = () => {
   try { localStorage.setItem("irfan-theme", theme); } catch (e) {}
 };
 
+/* ---------- Meri Sheets (browser mein save) ---------- */
+let mySheets = [];
+try { mySheets = JSON.parse(localStorage.getItem("irfan-sheets") || "[]"); } catch (e) {}
+if (!Array.isArray(mySheets) || !mySheets.length) mySheets = [{ name: "", link: "" }];
+function saveSheets() { try { localStorage.setItem("irfan-sheets", JSON.stringify(mySheets)); } catch (e) {} }
+function renderSheets() {
+  $("srows").innerHTML = mySheets.map((s, i) =>
+    `<div class="srow">
+      <input data-i="${i}" data-k="name" placeholder="Vendor ka naam" value="${esc(s.name)}">
+      <input class="lnk" data-i="${i}" data-k="link" placeholder="Google Sheet ka link" value="${esc(s.link)}">
+      <button type="button" data-del="${i}" title="Hata dein">&#10005;</button>
+    </div>`).join("");
+}
+$("srows").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.i === undefined) return;
+  mySheets[+t.dataset.i][t.dataset.k] = t.value;
+  saveSheets();
+});
+$("srows").addEventListener("click", e => {
+  const d = e.target.dataset && e.target.dataset.del;
+  if (d === undefined) return;
+  mySheets.splice(+d, 1);
+  if (!mySheets.length) mySheets = [{ name: "", link: "" }];
+  saveSheets(); renderSheets();
+});
+$("addSheet").onclick = () => {
+  if (mySheets.length >= 20) return;
+  mySheets.push({ name: "", link: "" });
+  saveSheets(); renderSheets();
+  const inputs = $("srows").querySelectorAll("input"); inputs[inputs.length - 2].focus();
+};
+renderSheets();
+
 /* ---------- Search ---------- */
 async function search(refresh) {
   const domains = $("q").value.split(/[\n,\s]+/).filter(Boolean);
@@ -163,7 +216,7 @@ async function search(refresh) {
   try {
     const r = await fetch("/api/search" + (refresh ? "?refresh=1" : ""), {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domains })
+      body: JSON.stringify({ domains, sheets: mySheets.filter(s => s.link.trim()) })
     });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
