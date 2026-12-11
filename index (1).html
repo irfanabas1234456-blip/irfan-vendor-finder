@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Irfan Vendor Finder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f5d98b'/%3E%3Cstop offset='1' stop-color='%23b8862b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0f'/%3E%3Crect x='3' y='3' width='58' height='58' rx='13' fill='none' stroke='url(%23g)' stroke-width='2'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-weight='700' font-size='28' text-anchor='middle' fill='url(%23g)'%3EIR%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#f7f3ea; --bg2:#efe8d8; --card:#fffdf8; --text:#1d1a14; --muted:#7a705c;
+    --gold:#a8791c; --gold2:#d4a843; --line:#e4d9bd; --input:#fffdf8;
+    --shadow:0 10px 30px rgba(120,90,20,.10); --btn-text:#1a1305; --good:#2f7d4f; --bad:#b4342d;
+  }
+  :root[data-theme="dark"] {
+    --bg:#08080b; --bg2:#101015; --card:#13131a; --text:#f1ece0; --muted:#9a927f;
+    --gold:#d9b25a; --gold2:#f2d58a; --line:#2a2618; --input:#0d0d12;
+    --shadow:0 14px 40px rgba(0,0,0,.55); --btn-text:#1a1305; --good:#5fd08a; --bad:#ff7a70;
+  }
+  * { box-sizing:border-box; }
+  html { transition: background .3s; }
+  body {
+    margin:0; font-family:'Inter',system-ui,sans-serif; color:var(--text);
+    background: radial-gradient(1200px 500px at 50% -150px, var(--bg2), var(--bg));
+    background-color:var(--bg); min-height:100vh; transition: color .3s;
+  }
+  main { max-width:900px; margin:0 auto; padding:28px 18px 80px; }
+
+  header { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:30px; }
+  .brand { display:flex; align-items:center; gap:16px; }
+  .logo {
+    width:58px; height:58px; border-radius:16px; flex-shrink:0; position:relative;
+    display:flex; align-items:center; justify-content:center;
+    background:#0b0b0f; color:var(--gold2); font-family:'Playfair Display',Georgia,serif;
+    font-weight:700; font-size:24px; letter-spacing:1px;
+    border:1.5px solid var(--gold); box-shadow:0 8px 24px rgba(180,134,43,.28), inset 0 0 0 3px #0b0b0f, inset 0 0 0 4px rgba(217,178,90,.35);
+  }
+  h1 { margin:0; font-family:'Playfair Display',Georgia,serif; font-size:1.9rem; line-height:1.1; letter-spacing:.3px; font-weight:700; }
+  h1 .name {
+    background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .tag { margin-top:6px; color:var(--muted); font-size:.7rem; letter-spacing:3.5px; text-transform:uppercase; }
+
+  .toggle {
+    display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none;
+    background:var(--card); border:1px solid var(--line); color:var(--text);
+    padding:8px 14px; border-radius:999px; font-size:.82rem; font-family:inherit; font-weight:500;
+    box-shadow:var(--shadow); transition:border-color .2s;
+  }
+  .toggle:hover { border-color:var(--gold); }
+  .toggle svg { width:17px; height:17px; stroke:var(--gold); fill:none; stroke-width:1.8; }
+
+  .panel {
+    background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px;
+    box-shadow:var(--shadow); position:relative;
+  }
+  .panel::before {
+    content:""; position:absolute; left:22px; right:22px; top:0; height:2px;
+    background:linear-gradient(90deg,transparent,var(--gold2),transparent);
+  }
+  .sub { color:var(--muted); margin:0 0 14px; font-size:.93rem; }
+  textarea {
+    width:100%; min-height:110px; padding:14px 16px; border-radius:12px;
+    border:1px solid var(--line); background:var(--input); color:var(--text);
+    font-size:1rem; font-family:inherit; resize:vertical; outline:none; transition:border-color .2s, box-shadow .2s;
+  }
+  textarea:focus { border-color:var(--gold); box-shadow:0 0 0 3px rgba(212,168,67,.18); }
+  textarea::placeholder { color:var(--muted); opacity:.7; }
+  .bar { display:flex; gap:10px; margin-top:14px; align-items:center; flex-wrap:wrap; }
+  button.btn {
+    border:0; cursor:pointer; padding:12px 26px; border-radius:12px; font-size:.95rem; font-weight:600; font-family:inherit;
+    background:linear-gradient(135deg,var(--gold2),var(--gold)); color:var(--btn-text);
+    box-shadow:0 6px 18px rgba(180,134,43,.3); transition:transform .15s, filter .15s; letter-spacing:.3px;
+  }
+  button.btn:hover { transform:translateY(-1px); filter:brightness(1.06); }
+  button.btn.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold); box-shadow:none; }
+  .note { color:var(--muted); font-size:.85rem; margin-left:auto; }
+
+  #out { margin-top:26px; }
+  .site { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 20px; margin-bottom:16px; box-shadow:var(--shadow); }
+  .site h2 { margin:0 0 12px; font-family:'Playfair Display',Georgia,serif; font-size:1.25rem; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .site h2 .count { font-family:'Inter',sans-serif; font-size:.72rem; color:var(--gold); border:1px solid var(--line); padding:3px 10px; border-radius:999px; letter-spacing:.5px; }
+  .none { color:var(--bad); font-size:.95rem; }
+  .match { border-top:1px solid var(--line); padding:14px 0 6px; }
+  .match:first-of-type { border-top:0; padding-top:4px; }
+  .vendor { display:flex; align-items:center; gap:10px; font-weight:600; color:var(--gold); margin-bottom:10px; letter-spacing:.4px; }
+  .vendor::before { content:""; width:7px; height:7px; background:var(--gold2); transform:rotate(45deg); }
+  .best { background:linear-gradient(135deg,var(--gold2),var(--gold)); color:var(--btn-text); font-size:.66rem; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:1px; text-transform:uppercase; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .kv { background:var(--input); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .kv small { display:block; color:var(--muted); font-size:.68rem; letter-spacing:1.2px; text-transform:uppercase; margin-bottom:3px; }
+  .kv span { word-break:break-word; font-weight:500; }
+  .err { background:rgba(180,52,45,.1); color:var(--bad); border:1px solid rgba(180,52,45,.35); padding:11px 14px; border-radius:10px; margin-bottom:12px; font-size:.9rem; }
+  footer { text-align:center; color:var(--muted); font-size:.75rem; letter-spacing:2px; margin-top:40px; text-transform:uppercase; }
+
+  @media (max-width:560px) {
+    h1 { font-size:1.4rem; } .logo { width:48px; height:48px; font-size:20px; }
+    .toggle span { display:none; } .note { margin-left:0; width:100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <div class="logo">IR</div>
+      <div>
+        <h1><span class="name">Irfan</span> Vendor Finder</h1>
+        <div class="tag">Find &middot; Compare &middot; Save</div>
+      </div>
+    </div>
+    <button class="toggle" id="theme" type="button" aria-label="Dark / Light mode">
+      <svg id="ico" viewBox="0 0 24 24"></svg><span id="themeLabel">Night</span>
+    </button>
+  </header>
+
+  <section class="panel">
+    <p class="sub">Domain likhein (ek ya bohot saare, har line mein ek) — sab vendor sheets mein check hoga.</p>
+    <textarea id="q" placeholder="example.com&#10;another-site.net"></textarea>
+    <div class="bar">
+      <button class="btn" id="go" type="button">Search</button>
+      <button class="btn ghost" id="refresh" type="button" title="Sheets se naya data lo">Refresh data</button>
+      <span class="note" id="status"></span>
+    </div>
+  </section>
+
+  <div id="out"></div>
+  <footer>Irfan &middot; Vendor Finder</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const num = v => { const m = String(v).replace(/,/g, "").match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+/* ---------- Theme (Day / Night) ---------- */
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+const MOON = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  $("ico").innerHTML = t === "dark" ? SUN : MOON;
+  $("themeLabel").textContent = t === "dark" ? "Day" : "Night";
+}
+let theme = null;
+try { theme = localStorage.getItem("irfan-theme"); } catch (e) {}
+if (!theme) theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+applyTheme(theme);
+$("theme").onclick = () => {
+  theme = theme === "dark" ? "light" : "dark";
+  applyTheme(theme);
+  try { localStorage.setItem("irfan-theme", theme); } catch (e) {}
+};
+
+/* ---------- Search ---------- */
+async function search(refresh) {
+  const domains = $("q").value.split(/[\n,\s]+/).filter(Boolean);
+  if (!domains.length) return;
+  $("status").textContent = "Searching...";
+  $("out").innerHTML = "";
+  try {
+    const r = await fetch("/api/search" + (refresh ? "?refresh=1" : ""), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domains })
+    });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    $("status").textContent = d.sheetsLoaded + " sheets checked";
+    let html = (d.errors || []).map(e => `<div class="err">${esc(e)}</div>`).join("");
+    for (const res of d.results) {
+      html += `<div class="site"><h2>${esc(res.domain)}${res.matches.length ? `<span class="count">${res.matches.length} vendor${res.matches.length > 1 ? "s" : ""}</span>` : ""}</h2>`;
+      if (!res.matches.length) html += `<div class="none">Kisi sheet mein nahi mili</div>`;
+      let best = -1, bestVal = Infinity;
+      res.matches.forEach((m, i) => {
+        const k = Object.keys(m.data).find(k => /price|cost|rate/i.test(k));
+        const v = k ? num(m.data[k]) : null;
+        if (v !== null && v < bestVal) { bestVal = v; best = i; }
+      });
+      res.matches.forEach((m, i) => {
+        html += `<div class="match"><div class="vendor">${esc(m.vendor)}${i === best && res.matches.length > 1 ? '<span class="best">Cheapest</span>' : ""}</div><div class="grid">`;
+        for (const [k, v] of Object.entries(m.data)) html += `<div class="kv"><small>${esc(k)}</small><span>${esc(v)}</span></div>`;
+        html += `</div></div>`;
+      });
+      html += `</div>`;
+    }
+    $("out").innerHTML = html;
+  } catch (e) {
+    $("status").textContent = "";
+    $("out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+$("go").onclick = () => search(false);
+$("refresh").onclick = () => search(true);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) search(false); });
+</script>
+</body>
+</html>

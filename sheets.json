@@ -1,0 +1,5 @@
+[
+  { "name": "Vendor 1", "id": "YAHAN_GOOGLE_SHEET_ID_1" },
+  { "name": "Vendor 2", "id": "YAHAN_GOOGLE_SHEET_ID_2", "tab": "Sheet2" },
+  { "name": "Vendor 3", "id": "YAHAN_GOOGLE_SHEET_ID_3" }
+]
