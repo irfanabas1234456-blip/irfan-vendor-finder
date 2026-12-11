@@ -97,6 +97,8 @@
   .match:first-of-type { border-top:0; padding-top:4px; }
   .vendor { display:flex; align-items:center; gap:10px; font-weight:600; color:var(--gold); margin-bottom:10px; letter-spacing:.4px; }
   .vendor::before { content:""; width:7px; height:7px; background:var(--gold2); transform:rotate(45deg); }
+  .rowtag { font-size:.72rem; font-weight:600; letter-spacing:.8px; color:var(--gold); border:1px solid var(--gold); padding:3px 11px; border-radius:999px; text-decoration:none; }
+  .rowtag:hover { background:var(--gold); color:var(--btn-text); }
   .best { background:linear-gradient(135deg,var(--gold2),var(--gold)); color:var(--btn-text); font-size:.66rem; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:1px; text-transform:uppercase; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
   .kv { background:var(--input); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
@@ -232,7 +234,7 @@ async function search(refresh) {
         if (v !== null && v < bestVal) { bestVal = v; best = i; }
       });
       res.matches.forEach((m, i) => {
-        html += `<div class="match"><div class="vendor">${esc(m.vendor)}${i === best && res.matches.length > 1 ? '<span class="best">Cheapest</span>' : ""}</div><div class="grid">`;
+        html += `<div class="match"><div class="vendor">${esc(m.vendor)}<a class="rowtag" href="${esc(m.url)}" target="_blank" rel="noopener" title="Sheet mein yeh line kholein">Sheet ${m.sheetNo} &middot; Line ${m.row}</a>${i === best && res.matches.length > 1 ? '<span class="best">Cheapest</span>' : ""}</div><div class="grid">`;
         for (const [k, v] of Object.entries(m.data)) html += `<div class="kv"><small>${esc(k)}</small><span>${esc(v)}</span></div>`;
         html += `</div></div>`;
       });
