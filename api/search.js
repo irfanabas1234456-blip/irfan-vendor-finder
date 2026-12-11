@@ -55,10 +55,17 @@ async function loadSheet(entry, force) {
   const text = await r.text();
   if (!r.ok || /^\s*<(!doctype|html)/i.test(text))
     throw new Error(`${entry.name}: sheet open nahi hui (Share mein "Anyone with the link - Viewer" karein)`);
-  const rows = parseCSV(text).filter(r => r.some(c => c.trim() !== ""));
-  const sheet = rows.length < 2
-    ? { headers: [], rows: [] }
-    : { headers: rows[0].map((h, i) => h.trim() || `Column ${i + 1}`), rows: rows.slice(1) };
+  const all = parseCSV(text);
+  // original row numbers (sheet ki row ginti) ke saath non-empty rows
+  const filled = [];
+  all.forEach((r, i) => { if (r.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells: r }); });
+  const sheet = filled.length < 2
+    ? { id: ref.id, gid: ref.gid, headers: [], rows: [] }
+    : {
+        id: ref.id, gid: ref.gid,
+        headers: filled[0].cells.map((h, i) => h.trim() || `Column ${i + 1}`),
+        rows: filled.slice(1)
+      };
   cache.set(key, { time: Date.now(), sheet });
   return { name: entry.name, ...sheet };
 }
@@ -77,16 +84,18 @@ module.exports = async (req, res) => {
     if (!entries.length) return res.status(400).json({ error: "Pehle apni Google Sheet ka link add karein" });
 
     const errors = [];
-    const sheets = (await Promise.all(entries.map(e => loadSheet(e, force).catch(err => { errors.push(err.message); return null; })))).filter(Boolean);
+    const sheets = (await Promise.all(entries.map((e, i) => loadSheet(e, force).then(sh => ({ ...sh, sheetNo: i + 1 })).catch(err => { errors.push(err.message); return null; })))).filter(Boolean);
 
     const results = domains.map(d => {
       const matches = [];
       for (const sh of sheets) {
         for (const row of sh.rows) {
-          if (row.some(c => norm(c) === d)) {
+          if (row.cells.some(c => norm(c) === d)) {
             const obj = {};
-            sh.headers.forEach((h, i) => { if ((row[i] || "").trim() !== "") obj[h] = row[i].trim(); });
-            matches.push({ vendor: sh.name, data: obj });
+            sh.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
+            const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
+              (sh.gid ? `#gid=${sh.gid}&range=A${row.n}` : `#range=A${row.n}`);
+            matches.push({ vendor: sh.name, sheetNo: sh.sheetNo, row: row.n, url, data: obj });
           }
         }
       }
