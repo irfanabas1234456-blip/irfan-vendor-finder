@@ -1,6 +1,10 @@
-// Koi bhi user apni Google Sheets ke links tool mein daal kar search kar sakta hai.
-const cache = new Map(); // key -> { time, sheet }
+// Koi bhi user apni Google Sheets ke links daal kar search kar sakta hai.
+// Har sheet ke SAARE tabs (page 1, page 2, ...) check hote hain.
 const TTL = 5 * 60 * 1000;
+const tabListCache = new Map(); // sheetId -> { time, tabs }
+const tabDataCache = new Map(); // sheetId:gid -> { time, data }
+const MAX_TABS_PER_SHEET = 20;
+const MAX_TABS_TOTAL = 80;
 
 function parseCSV(text) {
   const rows = [];
@@ -28,7 +32,15 @@ function norm(v) {
     .split(/[\/?#\s]/)[0];
 }
 
-// Link ya seedhi ID se sheet ID aur tab (gid) nikalo
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function domainRegex(d) {
+  return new RegExp("(^|[^a-z0-9.-])" + escRe(d) + "(?![a-z0-9-]|\\.[a-z])");
+}
+function cellHasDomain(cell, re) {
+  const c = String(cell || "").toLowerCase().replace(/https?:\/\//g, "").replace(/www\./g, "");
+  return re.test(c);
+}
+
 function parseSheetRef(input) {
   const s = String(input || "").trim();
   if (!s) return null;
@@ -42,32 +54,81 @@ function parseSheetRef(input) {
   return { id, gid };
 }
 
+const decodeHtml = s => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+  .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+
+// Sheet ke saare tabs (naam + gid) maloom karo
+async function listTabs(id, force) {
+  const hit = tabListCache.get(id);
+  if (!force && hit && Date.now() - hit.time < TTL) return hit.tabs;
+  let tabs = [];
+
+  // 1) Agar server par GOOGLE_API_KEY lagi ho to Google Sheets API (sab se pakka tareeqa)
+  const key = process.env.GOOGLE_API_KEY;
+  if (key) {
+    try {
+      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties(sheetId,title)&key=${key}`);
+      const j = await r.json();
+      tabs = (j.sheets || []).map(s => ({ gid: String(s.properties.sheetId), name: s.properties.title }));
+    } catch (e) {}
+  }
+
+  // 2) Warna sheet ke public view page se tabs ki list nikalo
+  if (!tabs.length) {
+    try {
+      const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/htmlview`);
+      const html = await r.text();
+      const seen = new Map();
+      let m;
+      const re1 = /<li[^>]*id="sheet-button-(\d+)"[^>]*>([\s\S]*?)<\/li>/g;
+      while ((m = re1.exec(html))) { const nm = decodeHtml(m[2]); if (!seen.has(m[1])) seen.set(m[1], nm || `Tab ${m[1]}`); }
+      if (!seen.size) {
+        const re2 = /sheet-button-(\d+)/g;
+        while ((m = re2.exec(html))) if (!seen.has(m[1])) seen.set(m[1], `Tab ${seen.size + 1}`);
+      }
+      if (!seen.size) {
+        const re3 = /[?&#]gid=(\d+)/g;
+        while ((m = re3.exec(html))) if (!seen.has(m[1])) seen.set(m[1], `Tab ${seen.size + 1}`);
+      }
+      tabs = [...seen].map(([gid, name]) => ({ gid, name }));
+    } catch (e) {}
+  }
+  tabListCache.set(id, { time: Date.now(), tabs });
+  return tabs;
+}
+
+async function loadTab(id, tab, force) {
+  const key = id + ":" + (tab.gid || "");
+  const hit = tabDataCache.get(key);
+  if (!force && hit && Date.now() - hit.time < TTL) return hit.data;
+  let url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv`;
+  if (tab.gid) url += `&gid=${tab.gid}`;
+  const r = await fetch(url);
+  const text = await r.text();
+  if (!r.ok || /^\s*<(!doctype|html)/i.test(text)) throw new Error("open nahi hui");
+  const all = parseCSV(text);
+  const filled = [];
+  all.forEach((row, i) => { if (row.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells: row }); });
+  const data = filled.length < 2
+    ? { headers: [], rows: [] }
+    : { headers: filled[0].cells.map((h, i) => h.trim() || `Column ${i + 1}`), rows: filled.slice(1) };
+  tabDataCache.set(key, { time: Date.now(), data });
+  return data;
+}
+
 async function loadSheet(entry, force) {
   const ref = parseSheetRef(entry.link);
   if (!ref) throw new Error(`${entry.name}: Google Sheet ka link sahi nahi hai`);
-  const key = ref.id + ":" + (ref.gid || "");
-  const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.time < TTL) return { name: entry.name, ...hit.sheet };
+  let tabs = (await listTabs(ref.id, force)).slice(0, MAX_TABS_PER_SHEET);
+  if (ref.gid && !tabs.some(t => t.gid === ref.gid)) tabs.push({ gid: ref.gid, name: `Tab ${ref.gid}` });
+  if (!tabs.length) tabs = [{ gid: ref.gid || null, name: "" }];
 
-  let url = `https://docs.google.com/spreadsheets/d/${ref.id}/gviz/tq?tqx=out:csv`;
-  if (ref.gid) url += `&gid=${ref.gid}`;
-  const r = await fetch(url);
-  const text = await r.text();
-  if (!r.ok || /^\s*<(!doctype|html)/i.test(text))
+  const settled = await Promise.allSettled(tabs.map(t => loadTab(ref.id, t, force)));
+  const loaded = [];
+  settled.forEach((s, i) => { if (s.status === "fulfilled") loaded.push({ ...tabs[i], ...s.value }); });
+  if (!loaded.length)
     throw new Error(`${entry.name}: sheet open nahi hui (Share mein "Anyone with the link - Viewer" karein)`);
-  const all = parseCSV(text);
-  // original row numbers (sheet ki row ginti) ke saath non-empty rows
-  const filled = [];
-  all.forEach((r, i) => { if (r.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells: r }); });
-  const sheet = filled.length < 2
-    ? { id: ref.id, gid: ref.gid, headers: [], rows: [] }
-    : {
-        id: ref.id, gid: ref.gid,
-        headers: filled[0].cells.map((h, i) => h.trim() || `Column ${i + 1}`),
-        rows: filled.slice(1)
-      };
-  cache.set(key, { time: Date.now(), sheet });
-  return { name: entry.name, ...sheet };
+  return { name: entry.name, id: ref.id, tabs: loaded, tabCount: tabs.length };
 }
 
 module.exports = async (req, res) => {
@@ -84,25 +145,37 @@ module.exports = async (req, res) => {
     if (!entries.length) return res.status(400).json({ error: "Pehle apni Google Sheet ka link add karein" });
 
     const errors = [];
-    const sheets = (await Promise.all(entries.map((e, i) => loadSheet(e, force).then(sh => ({ ...sh, sheetNo: i + 1 })).catch(err => { errors.push(err.message); return null; })))).filter(Boolean);
+    const sheets = (await Promise.all(entries.map((e, i) =>
+      loadSheet(e, force).then(sh => ({ ...sh, sheetNo: i + 1 }))
+        .catch(err => { errors.push(err.message); return null; })
+    ))).filter(Boolean);
+
+    let tabsLoaded = 0;
+    sheets.forEach(sh => { tabsLoaded += sh.tabs.length; });
 
     const results = domains.map(d => {
+      const re = domainRegex(d);
       const matches = [];
       for (const sh of sheets) {
-        for (const row of sh.rows) {
-          if (row.cells.some(c => norm(c) === d)) {
-            const obj = {};
-            sh.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
-            const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
-              (sh.gid ? `#gid=${sh.gid}&range=A${row.n}` : `#range=A${row.n}`);
-            matches.push({ vendor: sh.name, sheetNo: sh.sheetNo, row: row.n, url, data: obj });
+        for (const tab of sh.tabs) {
+          for (const row of tab.rows) {
+            if (row.cells.some(c => cellHasDomain(c, re))) {
+              const obj = {};
+              tab.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
+              const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
+                (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
+              matches.push({
+                vendor: sh.name, sheetNo: sh.sheetNo, tab: tab.name, tabCount: sh.tabCount,
+                row: row.n, url, data: obj
+              });
+            }
           }
         }
       }
       return { domain: d, matches };
     });
     res.setHeader("Cache-Control", "no-store");
-    res.status(200).json({ results, errors, sheetsLoaded: sheets.length });
+    res.status(200).json({ results, errors, sheetsLoaded: sheets.length, tabsLoaded });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
