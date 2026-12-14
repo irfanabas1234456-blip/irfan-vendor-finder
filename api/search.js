@@ -97,12 +97,13 @@ async function listTabs(id, force) {
   return tabs;
 }
 
-async function loadTab(id, tab, force) {
-  const key = id + ":" + (tab.gid || "");
+async function loadTab(id, tab, force, byName) {
+  const key = id + ":" + (byName ? "n:" + tab.name : (tab.gid || ""));
   const hit = tabDataCache.get(key);
   if (!force && hit && Date.now() - hit.time < TTL) return hit.data;
   let url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv`;
-  if (tab.gid) url += `&gid=${tab.gid}`;
+  if (byName) url += `&sheet=${encodeURIComponent(tab.name)}`;
+  else if (tab.gid) url += `&gid=${tab.gid}`;
   const r = await fetch(url);
   const text = await r.text();
   if (!r.ok || /^\s*<(!doctype|html)/i.test(text)) throw new Error("open nahi hui");
@@ -124,11 +125,32 @@ async function loadSheet(entry, force) {
   if (!tabs.length) tabs = [{ gid: ref.gid || null, name: "" }];
 
   const settled = await Promise.allSettled(tabs.map(t => loadTab(ref.id, t, force)));
+  // Har tab ka apna data: agar do tabs ka data bilkul ek jaisa aaye to matlab Google ne
+  // ghalat tab bheja (aksar pehla tab). Us surat mein tab ko naam se dobara mangwate hain,
+  // aur phir bhi same aaye to us duplicate ko hata dete hain, taake data ghalat tab mein na dikhe.
+  const sig = d => JSON.stringify([d.headers, d.rows.length, d.rows.slice(0, 15).map(r => r.cells)]);
+  const seen = new Set();
   const loaded = [];
-  settled.forEach((s, i) => { if (s.status === "fulfilled") loaded.push({ ...tabs[i], ...s.value }); });
+  for (let i = 0; i < tabs.length; i++) {
+    if (settled[i].status !== "fulfilled") continue;
+    let data = settled[i].value;
+    let sg = sig(data);
+    if (seen.has(sg)) {
+      if (tabs[i].name && !/^Tab /.test(tabs[i].name)) {
+        try {
+          const d2 = await loadTab(ref.id, tabs[i], force, true);
+          const s2 = sig(d2);
+          if (seen.has(s2)) continue;
+          data = d2; sg = s2;
+        } catch (e) { continue; }
+      } else continue;
+    }
+    seen.add(sg);
+    loaded.push({ ...tabs[i], ...data });
+  }
   if (!loaded.length)
     throw new Error(`${entry.name}: sheet open nahi hui (Share mein "Anyone with the link - Viewer" karein)`);
-  return { name: entry.name, id: ref.id, tabs: loaded, tabCount: tabs.length };
+  return { name: entry.name, id: ref.id, tabs: loaded, tabCount: loaded.length };
 }
 
 module.exports = async (req, res) => {
