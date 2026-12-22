@@ -228,7 +228,7 @@ async function search(refresh) {
       html += `<div class="site"><h2>${esc(res.domain)}${res.matches.length ? `<span class="count">${res.matches.length} vendor${res.matches.length > 1 ? "s" : ""}</span>` : ""}</h2>`;
       if (!res.matches.length) html += `<div class="none">Kisi sheet mein nahi mili</div>`;
       res.matches.forEach(m => {
-        html += `<div class="match"><div class="vendor">${esc(m.vendor)}<a class="rowtag" href="${esc(m.url)}" target="_blank" rel="noopener" title="Sheet mein yeh line kholein">Sheet ${m.sheetNo}${m.tabCount > 1 && m.tab ? " &middot; " + esc(m.tab) : ""} &middot; Line ${m.row}</a></div><div class="grid">`;
+        html += `<div class="match"><div class="vendor">${esc(m.vendor)}<a class="rowtag" href="${esc(m.url)}" target="_blank" rel="noopener" title="Sheet mein yeh line kholein">Sheet ${m.sheetNo}${m.tabCount > 1 && m.tab ? " &middot; " + esc(m.tab) : ""} &middot; Line ${m.row}</a></div>${m.headersFrom !== null && m.headersFrom !== undefined ? `<p class="hint" style="margin:0 0 10px">Is tab mein apna header nahi hai, column ke naam ${m.headersFrom ? "&ldquo;" + esc(m.headersFrom) + "&rdquo; tab" : "isi sheet ke header"} se liye gaye hain.</p>` : ""}<div class="grid">`;
         for (const f of m.data) html += `<div class="kv">${f.label ? `<small>${esc(f.label)}</small>` : ""}<span>${esc(f.value)}</span></div>`;
         html += `</div></div>`;
       });
