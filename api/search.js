@@ -110,23 +110,31 @@ function isHeaderRow(cells) {
 }
 const cleanHeaders = cells => cells.map(h => h.trim()); // naam bilkul sheet wala, khud se kuch nahi
 
+const lastIdx = cells => { for (let i = cells.length - 1; i >= 0; i--) if (cells[i].trim() !== "") return i + 1; return 0; };
+const DOMAINISH = /[a-z0-9-]+\.[a-z]{2,}(\/|\s|$)/i;
+// Pehli row tabhi header maani jaye jab usme koi website/link na ho (yani wo data row na ho)
+function looksLikeHeader(cells) {
+  const ne = cells.map(c => c.trim()).filter(Boolean);
+  if (ne.length < 2) return false;
+  if (ne.some(c => DOMAINISH.test(c) || /^https?:/i.test(c))) return false;
+  return ne.filter(c => !/^[\d.,k%$ -]+$/i.test(c)).length >= 2;
+}
+
 function buildTab(all) {
   const filled = [];
   all.forEach((cells, i) => { if (cells.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells }); });
-  if (filled.length < 2) return { rows: [] };
-  let firstHeader = filled.findIndex(r => isHeaderRow(r.cells));
-  const useKeyword = firstHeader !== -1;
-  if (!useKeyword) firstHeader = 0; // purana tareeqa: pehli row header
-  let current = null;
+  if (!filled.length) return { rows: [], header: null, width: 0 };
+  let mode = "kw";
+  if (filled.findIndex(r => isHeaderRow(r.cells)) === -1) mode = looksLikeHeader(filled[0].cells) ? "first" : "none";
+  let current = null, own = null;
   const rows = [];
   filled.forEach((r, idx) => {
-    const isHead = useKeyword ? isHeaderRow(r.cells) : idx === 0;
-    if (isHead) { current = cleanHeaders(r.cells); return; }
-    // header se pehle ki rows (title waghera) pehle header ko use karti hain
-    const headers = current || cleanHeaders(filled[firstHeader].cells);
-    rows.push({ n: r.n, cells: r.cells, headers });
+    const isHead = mode === "kw" ? isHeaderRow(r.cells) : (mode === "first" && idx === 0);
+    if (isHead) { current = cleanHeaders(r.cells); if (!own) own = current; return; }
+    rows.push({ n: r.n, cells: r.cells, headers: current });
   });
-  return { rows };
+  const width = rows.slice(0, 30).reduce((m, r) => Math.max(m, lastIdx(r.cells)), 0);
+  return { rows, header: own, width };
 }
 
 async function fetchCSV(url) {
@@ -191,6 +199,18 @@ async function loadSheet(entry, force) {
   }
   if (!loaded.length)
     throw new Error(`${entry.name}: sheet open nahi hui (Share mein "Anyone with the link - Viewer" karein)`);
+  // Jis tab mein apna header nahi, usko usi sheet ke kisi doosre tab ka header diya jata hai
+  // (jis ke columns ki ginti sab se qareeb ho), aur result mein bata diya jata hai ke naam kahan se liye.
+  const withHeader = loaded.filter(t => t.header);
+  loaded.forEach(t => {
+    if (t.header || !withHeader.length) return;
+    let best = withHeader[0], bestDiff = Infinity;
+    for (const c of withHeader) {
+      const diff = Math.abs(lastIdx(c.header) - t.width);
+      if (diff < bestDiff) { bestDiff = diff; best = c; }
+    }
+    t.fallback = { headers: best.header, from: best.name || "" };
+  });
   return { name: entry.name, id: ref.id, tabs: loaded, tabCount: loaded.length };
 }
 
@@ -224,17 +244,19 @@ module.exports = async (req, res) => {
           for (const row of tab.rows) {
             if (row.cells.some(c => cellHasDomain(c, re))) {
               // Column ke naam aur values bilkul sheet wali, usi tarteeb mein (duplicate naam bhi alag alag)
+              const hdrs = row.headers || tab.header || (tab.fallback && tab.fallback.headers) || [];
+              const headersFrom = (!row.headers && !tab.header && tab.fallback) ? tab.fallback.from : null;
               const obj = [];
-              const len = Math.max(row.headers.length, row.cells.length);
+              const len = Math.max(hdrs.length, row.cells.length);
               for (let i = 0; i < len; i++) {
                 const v = (row.cells[i] || "").trim();
-                if (v !== "") obj.push({ label: row.headers[i] || "", value: v });
+                if (v !== "") obj.push({ label: hdrs[i] || "", value: v });
               }
               const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
                 (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
               matches.push({
                 vendor: sh.name, sheetNo: sh.sheetNo, tab: tab.name, tabCount: sh.tabCount,
-                row: row.n, url, data: obj
+                row: row.n, url, headersFrom, data: obj
               });
             }
           }
