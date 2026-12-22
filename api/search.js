@@ -162,7 +162,7 @@ module.exports = async (req, res) => {
     const domains = [...new Set((body.domains || []).map(norm).filter(Boolean))].slice(0, 200);
     const entries = (body.sheets || [])
       .filter(s => s && s.link)
-      .slice(0, 20)
+      .slice(0, 40)
       .map((s, i) => ({ name: String(s.name || "").trim().slice(0, 60) || `Sheet ${i + 1}`, link: String(s.link) }));
     if (!entries.length) return res.status(400).json({ error: "Pehle apni Google Sheet ka link add karein" });
 
