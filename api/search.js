@@ -34,7 +34,7 @@ function norm(v) {
 
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function domainRegex(d) {
-  return new RegExp("(^|[^a-z0-9.-])" + escRe(d) + "(?![a-z0-9-]|\\.[a-z])");
+  return new RegExp("(^|[^a-z0-9.@-])" + escRe(d) + "(?![a-z0-9-]|\\.[a-z])");
 }
 function cellHasDomain(cell, re) {
   const c = String(cell || "").toLowerCase().replace(/https?:\/\//g, "").replace(/www\./g, "");
@@ -97,22 +97,63 @@ async function listTabs(id, force) {
   return tabs;
 }
 
+// Header row pehchano: chhote chhote cells jaise Price, DR, Country, Traffic, TAT...
+const HEAD_RE = /price|cost|rate|\bdr\b|\bda\b|rating|authority|country|traffic|tat|turnaround|website|site|url|link|niche|categor|spam|follow|language|sample|delivery/i;
+function isHeaderRow(cells) {
+  let hits = 0;
+  for (const c of cells) {
+    const t = c.trim();
+    if (!t || t.length > 30 || /[.\/@]/.test(t) || /^\d+$/.test(t)) continue;
+    if (HEAD_RE.test(t)) hits++;
+  }
+  return hits >= 3;
+}
+const cleanHeaders = cells => cells.map((h, i) => h.trim() || `Column ${i + 1}`);
+
+function buildTab(all) {
+  const filled = [];
+  all.forEach((cells, i) => { if (cells.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells }); });
+  if (filled.length < 2) return { rows: [] };
+  let firstHeader = filled.findIndex(r => isHeaderRow(r.cells));
+  const useKeyword = firstHeader !== -1;
+  if (!useKeyword) firstHeader = 0; // purana tareeqa: pehli row header
+  let current = null;
+  const rows = [];
+  filled.forEach((r, idx) => {
+    const isHead = useKeyword ? isHeaderRow(r.cells) : idx === 0;
+    if (isHead) { current = cleanHeaders(r.cells); return; }
+    // header se pehle ki rows (title waghera) pehle header ko use karti hain
+    const headers = current || cleanHeaders(filled[firstHeader].cells);
+    rows.push({ n: r.n, cells: r.cells, headers });
+  });
+  return { rows };
+}
+
+async function fetchCSV(url) {
+  const r = await fetch(url, { redirect: "follow" });
+  const text = await r.text();
+  if (!r.ok || /^\s*<(!doctype|html)/i.test(text)) throw new Error("open nahi hui");
+  return text;
+}
+
 async function loadTab(id, tab, force, byName) {
   const key = id + ":" + (byName ? "n:" + tab.name : (tab.gid || ""));
   const hit = tabDataCache.get(key);
   if (!force && hit && Date.now() - hit.time < TTL) return hit.data;
-  let url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv`;
-  if (byName) url += `&sheet=${encodeURIComponent(tab.name)}`;
-  else if (tab.gid) url += `&gid=${tab.gid}`;
-  const r = await fetch(url);
-  const text = await r.text();
-  if (!r.ok || /^\s*<(!doctype|html)/i.test(text)) throw new Error("open nahi hui");
-  const all = parseCSV(text);
-  const filled = [];
-  all.forEach((row, i) => { if (row.some(c => c.trim() !== "")) filled.push({ n: i + 1, cells: row }); });
-  const data = filled.length < 2
-    ? { headers: [], rows: [] }
-    : { headers: filled[0].cells.map((h, i) => h.trim() || `Column ${i + 1}`), rows: filled.slice(1) };
+
+  let text = null;
+  if (!byName) {
+    // 1) Export CSV: sheet ka asal data, exact row numbers ke saath
+    try { text = await fetchCSV(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv${tab.gid ? `&gid=${tab.gid}` : ""}`); } catch (e) {}
+  }
+  if (text === null) {
+    // 2) Backup: gviz
+    let url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv`;
+    if (byName) url += `&sheet=${encodeURIComponent(tab.name)}`;
+    else if (tab.gid) url += `&gid=${tab.gid}`;
+    text = await fetchCSV(url);
+  }
+  const data = buildTab(parseCSV(text));
   tabDataCache.set(key, { time: Date.now(), data });
   return data;
 }
@@ -128,7 +169,7 @@ async function loadSheet(entry, force) {
   // Har tab ka apna data: agar do tabs ka data bilkul ek jaisa aaye to matlab Google ne
   // ghalat tab bheja (aksar pehla tab). Us surat mein tab ko naam se dobara mangwate hain,
   // aur phir bhi same aaye to us duplicate ko hata dete hain, taake data ghalat tab mein na dikhe.
-  const sig = d => JSON.stringify([d.headers, d.rows.length, d.rows.slice(0, 15).map(r => r.cells)]);
+  const sig = d => JSON.stringify([d.rows.length, d.rows.slice(0, 15).map(r => r.cells)]);
   const seen = new Set();
   const loaded = [];
   for (let i = 0; i < tabs.length; i++) {
@@ -183,7 +224,7 @@ module.exports = async (req, res) => {
           for (const row of tab.rows) {
             if (row.cells.some(c => cellHasDomain(c, re))) {
               const obj = {};
-              tab.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
+              row.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
               const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
                 (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
               matches.push({
