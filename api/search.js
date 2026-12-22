@@ -108,7 +108,7 @@ function isHeaderRow(cells) {
   }
   return hits >= 3;
 }
-const cleanHeaders = cells => cells.map((h, i) => h.trim() || `Column ${i + 1}`);
+const cleanHeaders = cells => cells.map(h => h.trim()); // naam bilkul sheet wala, khud se kuch nahi
 
 function buildTab(all) {
   const filled = [];
@@ -223,8 +223,13 @@ module.exports = async (req, res) => {
         for (const tab of sh.tabs) {
           for (const row of tab.rows) {
             if (row.cells.some(c => cellHasDomain(c, re))) {
-              const obj = {};
-              row.headers.forEach((h, i) => { if ((row.cells[i] || "").trim() !== "") obj[h] = row.cells[i].trim(); });
+              // Column ke naam aur values bilkul sheet wali, usi tarteeb mein (duplicate naam bhi alag alag)
+              const obj = [];
+              const len = Math.max(row.headers.length, row.cells.length);
+              for (let i = 0; i < len; i++) {
+                const v = (row.cells[i] || "").trim();
+                if (v !== "") obj.push({ label: row.headers[i] || "", value: v });
+              }
               const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
                 (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
               matches.push({
