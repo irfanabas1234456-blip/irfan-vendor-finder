@@ -202,7 +202,7 @@ $("srows").addEventListener("click", e => {
   saveSheets(); renderSheets();
 });
 $("addSheet").onclick = () => {
-  if (mySheets.length >= 20) return;
+  if (mySheets.length >= 40) return;
   mySheets.push({ name: "", link: "" });
   saveSheets(); renderSheets();
   const inputs = $("srows").querySelectorAll("input"); inputs[inputs.length - 2].focus();
