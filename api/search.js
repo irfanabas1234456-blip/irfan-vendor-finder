@@ -116,6 +116,7 @@ function isHeaderRow(cells) {
 }
 const cleanHeaders = cells => cells.map(h => h.trim()); // naam bilkul sheet wala, khud se kuch nahi
 
+const colLetter = i => { let n = i + 1, s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 const lastIdx = cells => { for (let i = cells.length - 1; i >= 0; i--) if (cells[i].trim() !== "") return i + 1; return 0; };
 const DOMAINISH = /[a-z0-9-]+\.[a-z]{2,}(\/|\s|$)/i;
 // Pehli row tabhi header maani jaye jab usme koi website/link na ho (yani wo data row na ho)
@@ -256,7 +257,7 @@ module.exports = async (req, res) => {
               const len = Math.max(hdrs.length, row.cells.length);
               for (let i = 0; i < len; i++) {
                 const v = (row.cells[i] || "").trim();
-                if (v !== "") obj.push({ label: hdrs[i] || "", value: v });
+                if (v !== "") obj.push({ label: hdrs[i] || "", value: v, col: colLetter(i) });
               }
               const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
                 (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
