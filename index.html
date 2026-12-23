@@ -101,7 +101,8 @@
   .rowtag:hover { background:var(--gold); color:var(--btn-text); }
   .best { background:linear-gradient(135deg,var(--gold2),var(--gold)); color:var(--btn-text); font-size:.66rem; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:1px; text-transform:uppercase; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
-  .kv { background:var(--input); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .kv { position:relative; background:var(--input); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .kv .col { position:absolute; top:6px; right:9px; font-size:.62rem; font-style:normal; color:var(--muted); opacity:.75; }
   .kv small { display:block; color:var(--muted); font-size:.68rem; margin-bottom:3px; }
   .kv span { word-break:break-word; font-weight:500; }
   .err { background:rgba(180,52,45,.1); color:var(--bad); border:1px solid rgba(180,52,45,.35); padding:11px 14px; border-radius:10px; margin-bottom:12px; font-size:.9rem; }
@@ -229,7 +230,7 @@ async function search(refresh) {
       if (!res.matches.length) html += `<div class="none">Kisi sheet mein nahi mili</div>`;
       res.matches.forEach(m => {
         html += `<div class="match"><div class="vendor">${esc(m.vendor)}<a class="rowtag" href="${esc(m.url)}" target="_blank" rel="noopener" title="Sheet mein yeh line kholein">Sheet ${m.sheetNo}${m.tabCount > 1 && m.tab ? " &middot; " + esc(m.tab) : ""} &middot; Line ${m.row}</a></div>${m.headersFrom !== null && m.headersFrom !== undefined ? `<p class="hint" style="margin:0 0 10px">Is tab mein apna header nahi hai, column ke naam ${m.headersFrom ? "&ldquo;" + esc(m.headersFrom) + "&rdquo; tab" : "isi sheet ke header"} se liye gaye hain.</p>` : ""}<div class="grid">`;
-        for (const f of m.data) html += `<div class="kv">${f.label ? `<small>${esc(f.label)}</small>` : ""}<span>${esc(f.value)}</span></div>`;
+        for (const f of m.data) html += `<div class="kv"><em class="col" title="Sheet ka column">${esc(f.col || "")}</em>${f.label ? `<small>${esc(f.label)}</small>` : ""}<span>${esc(f.value)}</span></div>`;
         html += `</div></div>`;
       });
       html += `</div>`;
