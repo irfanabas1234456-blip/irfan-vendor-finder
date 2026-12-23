@@ -117,6 +117,9 @@ function isHeaderRow(cells) {
 const cleanHeaders = cells => cells.map(h => h.trim()); // naam bilkul sheet wala, khud se kuch nahi
 
 const colLetter = i => { let n = i + 1, s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+// "AA, AB" jaisi list se column index nikalo
+const colIndex = L => { let n = 0; for (const ch of L) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+const parseHide = str => new Set(String(str || "").toUpperCase().split(/[^A-Z]+/).filter(x => /^[A-Z]{1,3}$/.test(x)).map(colIndex));
 const lastIdx = cells => { for (let i = cells.length - 1; i >= 0; i--) if (cells[i].trim() !== "") return i + 1; return 0; };
 const DOMAINISH = /[a-z0-9-]+\.[a-z]{2,}(\/|\s|$)/i;
 // Pehli row tabhi header maani jaye jab usme koi website/link na ho (yani wo data row na ho)
@@ -218,7 +221,7 @@ async function loadSheet(entry, force) {
     }
     t.fallback = { headers: best.header, from: best.name || "" };
   });
-  return { name: entry.name, id: ref.id, tabs: loaded, tabCount: loaded.length };
+  return { name: entry.name, id: ref.id, tabs: loaded, tabCount: loaded.length, hide: parseHide(entry.hide) };
 }
 
 module.exports = async (req, res) => {
@@ -231,7 +234,7 @@ module.exports = async (req, res) => {
     const entries = (body.sheets || [])
       .filter(s => s && s.link)
       .slice(0, 40)
-      .map((s, i) => ({ name: String(s.name || "").trim().slice(0, 60) || `Sheet ${i + 1}`, link: String(s.link) }));
+      .map((s, i) => ({ name: String(s.name || "").trim().slice(0, 60) || `Sheet ${i + 1}`, link: String(s.link), hide: String(s.hide || "").slice(0, 80) }));
     if (!entries.length) return res.status(400).json({ error: "Pehle apni Google Sheet ka link add karein" });
 
     const errors = [];
@@ -257,7 +260,7 @@ module.exports = async (req, res) => {
               const len = Math.max(hdrs.length, row.cells.length);
               for (let i = 0; i < len; i++) {
                 const v = (row.cells[i] || "").trim();
-                if (v !== "") obj.push({ label: hdrs[i] || "", value: v, col: colLetter(i) });
+                if (v !== "" && !sh.hide.has(i)) obj.push({ label: hdrs[i] || "", value: v, col: colLetter(i) });
               }
               const url = `https://docs.google.com/spreadsheets/d/${sh.id}/edit` +
                 (tab.gid ? `#gid=${tab.gid}&range=A${row.n}` : `#range=A${row.n}`);
