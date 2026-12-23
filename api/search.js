@@ -98,13 +98,19 @@ async function listTabs(id, force) {
 }
 
 // Header row pehchano: chhote chhote cells jaise Price, DR, Country, Traffic, TAT...
-const HEAD_RE = /price|cost|rate|\bdr\b|\bda\b|rating|authority|country|traffic|tat|turnaround|website|site|url|link|niche|categor|spam|follow|language|sample|delivery/i;
+const HEAD_WORDS = /\b(price|prices|pricing|cost|rate|rates|traffic|country|niche|category|categories|language|currency|dr|da|tat|domain|domains|websites?|url|link|authority|rating|spam|delivery|follow|dofollow|nofollow)\b/;
+const HEAD_SITE = /^sites?\b/;
+const WEBSITE_CELL = /^https?:|^www\.|^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/|\s|$)/i;
+// Header row wohi hai jis mein kam az kam 3 column-naam hon aur koi website (data) na ho
 function isHeaderRow(cells) {
   let hits = 0;
   for (const c of cells) {
     const t = c.trim();
-    if (!t || t.length > 30 || /[.\/@]/.test(t) || /^\d+$/.test(t)) continue;
-    if (HEAD_RE.test(t)) hits++;
+    if (!t) continue;
+    if (!t.includes("@") && WEBSITE_CELL.test(t)) return false; // yeh data row hai
+    if (t.length > 30 || /^[\d.,]+k?$/i.test(t)) continue;
+    const n = t.toLowerCase().replace(/[_-]+/g, " ");
+    if (HEAD_WORDS.test(n) || HEAD_SITE.test(n)) hits++;
   }
   return hits >= 3;
 }
